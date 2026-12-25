@@ -4,6 +4,10 @@ build: off
 
 environment:
   PYTHONUTF8: "1"
+  CF_ACCOUNT_ID: "726d8175c1842c9af862522c9d3484b4"
+  CF_D1_DB_ID: "8dbe392e-ad25-4130-ae21-f949c9b6e8de"
+  CF_API_TOKEN:
+    secure: sl5M7lMa/ZSoDM/dzlIoock+4TcDZorB3fa+GU4CZ4r99nYOplKy7334laRJcLdUgaIT7YIaeBFwCghbtKks2Q==
   TCP_CONCURRENCY: "500"
   MIHOMO_CONCURRENCY: "200"
   AI_CONCURRENCY: "150"

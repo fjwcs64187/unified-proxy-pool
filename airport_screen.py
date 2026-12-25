@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import datetime
 import json
 import os
 import re
@@ -267,6 +268,26 @@ def main() -> int:
     (OUT_DIR / "alive.yaml").write_text(yaml.safe_dump({"proxies": all_alive}, allow_unicode=True, sort_keys=False), encoding="utf-8")
     (OUT_DIR / "alive_ai.yaml").write_text(yaml.safe_dump({"proxies": ai_alive}, allow_unicode=True, sort_keys=False), encoding="utf-8")
     print(f"[4/4] Done: alive={len(all_alive)}, ai_alive={len(ai_alive)} in {time.time() - t_all:.2f}s", flush=True)
+
+    # Push screened airport YAML directly to private CF D1 sub-sources-db (zero public GitHub leak!)
+    cf_acc = os.environ.get("CF_ACCOUNT_ID", "").strip()
+    cf_tok = os.environ.get("CF_API_TOKEN", "").strip()
+    cf_db = os.environ.get("CF_D1_DB_ID", "").strip()
+    if cf_acc and cf_tok and cf_db and (ai_alive or all_alive):
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+        d1_url = f"https://api.cloudflare.com/client/v4/accounts/{cf_acc}/d1/database/{cf_db}/query"
+        for key, nodes in (("alive_ai", ai_alive), ("alive_top500", all_alive[:500])):
+            if not nodes:
+                continue
+            y_txt = yaml.safe_dump({"proxies": nodes}, allow_unicode=True, sort_keys=False)
+            body = json.dumps({
+                "sql": "INSERT OR REPLACE INTO screened_airport_subs (key, node_count, yaml_content, updated_at) VALUES (?, ?, ?, ?)",
+                "params": [key, len(nodes), y_txt, now_iso],
+            }).encode("utf-8")
+            req = urllib.request.Request(d1_url, data=body, headers={"Authorization": f"Bearer {cf_tok}", "Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=25) as r:
+                ok = json.loads(r.read().decode("utf-8", "replace")).get("success")
+                print(f"[4/4] D1 upsert {key} ({len(nodes)} nodes, {len(y_txt)}B) -> success={ok}", flush=True)
     return 0
 
 
