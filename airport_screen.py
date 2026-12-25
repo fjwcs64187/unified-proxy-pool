@@ -234,11 +234,35 @@ def run_mihomo(items: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[
                 print(f"[3c/4] AI {tag}: {ok_t}/{len(top)}", flush=True)
 
         ai_only = []
+        # Enrich server IPs via ip-api.com batch (100/req) for country & residential/datacenter tag
+        ip_meta: dict[str, str] = {}
+        try:
+            ips = list({str(out.get("server") or "") for _, n, out in top if ai_hits.get(n) and re.match(r"^\d{1,3}(?:\.\d{1,3}){3}$", str(out.get("server") or ""))})
+            for i in range(0, len(ips), 100):
+                batch = ips[i:i + 100]
+                req = urllib.request.Request(
+                    "http://ip-api.com/batch?fields=query,countryCode,hosting,proxy,mobile",
+                    data=json.dumps([{"query": ip} for ip in batch]).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    for row in json.loads(r.read().decode("utf-8", "replace")):
+                        q = row.get("query")
+                        cc = row.get("countryCode") or "UN"
+                        tier = "res" if (not row.get("hosting") and not row.get("proxy")) else "dc"
+                        if q:
+                            ip_meta[q] = f"{cc}-{tier}"
+        except Exception as exc:
+            print(f"[3c/4] IP purity enrich note: {exc}", flush=True)
+
         for _, n, out in top:
             tags = ai_hits.get(n) or []
             if tags:
                 ai_out = dict(out)
-                ai_out["name"] = f"{out['name']} [{'+'.join(tags)}]"
+                ptag = ip_meta.get(str(out.get("server") or ""), "")
+                ptag_str = f" [{ptag}]" if ptag else ""
+                ai_out["name"] = f"{out['name']}{ptag_str} [{'+'.join(tags)}]"
                 ai_only.append(ai_out)
         print(f"[3c/4] AI screening done: {len(ai_only)} AI-ready nodes in {time.time() - t_ai:.2f}s", flush=True)
         return [x[2] for x in alive], ai_only
