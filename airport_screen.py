@@ -46,6 +46,11 @@ AI_TARGETS = (
     ("chatgpt", "https://auth.openai.com/log-in"),
     ("claude", "https://claude.ai/login"),
     ("gemini", "https://gemini.google.com/"),
+    ("muse", "https://muse.ai/"),
+    ("github", "https://github.com/signup"),
+    ("microsoft", "https://login.live.com/"),
+    ("aws", "https://aws.amazon.com/"),
+    ("cloudflare", "https://www.cloudflare.com/"),
 )
 MIHOMO_BIN = os.environ.get("MIHOMO_BIN", "mihomo")
 JUNK_NAME_RE = re.compile(r"剩余|流量|到期|官网|套餐|通知|群|频道|过期|重置|更新订阅|地址|教程", re.I)
