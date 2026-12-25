@@ -49,5 +49,5 @@ test_script:
       set -e
       echo "=== [1/2] Airport Subscription + AI Screening ==="
       python3 airport_screen.py
-      echo "=== [2/2] HTTP Proxy Pool Screening ==="
-      python3 http_screen.py
+      echo "=== [2/2] Full HTTP IP Residential/Purity/Human/Multi-Provider Harvester ==="
+      python3 harvest.py
