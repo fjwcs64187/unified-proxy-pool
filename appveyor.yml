@@ -48,15 +48,6 @@ test_script:
   - sh: |
       set -e
       echo "=== [1/2] Airport Subscription + AI Screening ==="
-      python3 airport_screen.py || true
-      if [ -n "${GH_PUSH_TOKEN:-}" ]; then
-        git config user.name "unified-proxy-bot"
-        git config user.email "bot@users.noreply.github.com"
-        git add output/
-        if ! git diff --cached --quiet; then
-          git commit -m "chore: update screened airport proxy pool [skip ci]"
-          git push "https://fjwcs64187:${GH_PUSH_TOKEN}@github.com/fjwcs64187/unified-proxy-pool.git" HEAD:main
-        fi
-      fi
-      echo "=== [2/2] Full HTTP IP Residential/Purity/Human/Multi-Provider Harvester -> Push to Proxy Pool ==="
-      python3 harvest.py
+      python3 airport_screen.py
+      echo "=== [2/2] HTTP Proxy Pool Screening ==="
+      python3 http_screen.py
