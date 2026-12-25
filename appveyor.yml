@@ -1,0 +1,35 @@
+image: Ubuntu2204
+
+build: off
+
+environment:
+  PYTHONUTF8: "1"
+  TCP_CONCURRENCY: "500"
+  MIHOMO_CONCURRENCY: "200"
+  AI_CONCURRENCY: "150"
+  MAX_DELAY_MS: "2000"
+
+install:
+  - sh: |
+      set -e
+      python3 --version
+      python3 -m pip install -q pyyaml
+      curl -sSL -o /tmp/mihomo.gz "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.2/mihomo-linux-amd64-v1.19.2.gz"
+      gunzip -f /tmp/mihomo.gz
+      chmod +x /tmp/mihomo
+      sudo mv /tmp/mihomo /usr/local/bin/mihomo
+
+test_script:
+  - sh: |
+      set -e
+      python3 airport_screen.py
+      python3 http_screen.py
+      if [ -n "${GH_PUSH_TOKEN:-}" ]; then
+        git config user.name "unified-proxy-bot"
+        git config user.email "bot@users.noreply.github.com"
+        git add output/
+        if ! git diff --cached --quiet; then
+          git commit -m "chore: update screened airport & http proxy pools [skip ci]"
+          git push "https://fjwcs64187:${GH_PUSH_TOKEN}@github.com/fjwcs64187/unified-proxy-pool.git" HEAD:main
+        fi
+      fi
