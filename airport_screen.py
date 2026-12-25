@@ -49,6 +49,7 @@ AI_TARGETS = (
 MIHOMO_BIN = os.environ.get("MIHOMO_BIN", "mihomo")
 JUNK_NAME_RE = re.compile(r"剩余|流量|到期|官网|套餐|通知|群|频道|过期|重置|更新订阅|地址|教程", re.I)
 BAD_HOSTS = {"", "127.0.0.1", "0.0.0.0", "localhost", "::1"}
+ALLOWED_TYPES = {"ss", "vmess", "vless", "trojan", "hysteria2", "socks5", "http"}
 
 
 def load_sub_urls() -> list[str]:
@@ -115,7 +116,11 @@ def clean_and_dedup(proxies: list[dict[str, Any]]) -> list[dict[str, Any]]:
             port = int(p.get("port") or 0)
         except Exception:
             continue
-        if not ptype or server in BAD_HOSTS or not (1 <= port <= 65535) or JUNK_NAME_RE.search(name):
+        if ptype not in ALLOWED_TYPES or server in BAD_HOSTS or not (1 <= port <= 65535) or JUNK_NAME_RE.search(name):
+            continue
+        if ptype in ("vmess", "vless") and not p.get("uuid"):
+            continue
+        if ptype in ("trojan", "ss", "hysteria2") and not p.get("password"):
             continue
         cred = str(p.get("uuid") or p.get("password") or p.get("auth-str") or "")
         key = (ptype, server, port, cred)
@@ -184,13 +189,21 @@ def run_mihomo(items: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[
         }
         cfg_path = os.path.join(tmp_dir, "config.yaml")
         Path(cfg_path).write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding="utf-8")
-        proc = subprocess.Popen([mh_bin, "-d", tmp_dir, "-f", cfg_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        proc = subprocess.Popen([mh_bin, "-d", tmp_dir, "-f", cfg_path], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        ready = False
         for _ in range(40):
+            if proc.poll() is not None:
+                err_out = (proc.stderr.read() or b"").decode("utf-8", "replace")[:400]
+                print(f"[3b/4] Mihomo exited early (code={proc.returncode}): {err_out}", flush=True)
+                break
             try:
                 urllib.request.urlopen(urllib.request.Request(f"http://{controller}/version", headers={"Authorization": f"Bearer {secret}"}), timeout=1)
+                ready = True
                 break
             except Exception:
                 time.sleep(0.25)
+        if not ready:
+            return [], []
 
         alive: list[tuple[int, str, dict[str, Any]]] = []
         with concurrent.futures.ThreadPoolExecutor(max_workers=MIHOMO_CONCURRENCY) as ex:
@@ -245,6 +258,12 @@ def main() -> int:
     cleaned = clean_and_dedup(raw)
     tcp_alive = asyncio.run(run_tcp_filter(cleaned))
     all_alive, ai_alive = run_mihomo(tcp_alive)
+    if not all_alive and AGGREGATOR_URL and len(urls) > 1:
+        print("[3b/4] Fallback: probing AGGREGATOR_URL nodes only...", flush=True)
+        agg_raw = fetch_one_sub(AGGREGATOR_URL)
+        agg_clean = clean_and_dedup(agg_raw)
+        agg_tcp = asyncio.run(run_tcp_filter(agg_clean))
+        all_alive, ai_alive = run_mihomo(agg_tcp)
     (OUT_DIR / "alive.yaml").write_text(yaml.safe_dump({"proxies": all_alive}, allow_unicode=True, sort_keys=False), encoding="utf-8")
     (OUT_DIR / "alive_ai.yaml").write_text(yaml.safe_dump({"proxies": ai_alive}, allow_unicode=True, sort_keys=False), encoding="utf-8")
     print(f"[4/4] Done: alive={len(all_alive)}, ai_alive={len(ai_alive)} in {time.time() - t_all:.2f}s", flush=True)
