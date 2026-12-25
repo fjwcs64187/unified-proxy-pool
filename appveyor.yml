@@ -8,6 +8,31 @@ environment:
   MIHOMO_CONCURRENCY: "200"
   AI_CONCURRENCY: "150"
   MAX_DELAY_MS: "2000"
+  EXTERNAL_SCREEN: "none"
+  MIN_PURITY_SCORE: "55"
+  MIN_DATACENTER_PURITY: "55"
+  MAX_DC_LATENCY_MS: "3000"
+  MIN_HUMAN_SCORE: "60"
+  MIN_GITHUB_COMBINED: "66"
+  MAX_GITHUB_LATENCY_MS: "4000"
+  GITHUB_WORKERS: "32"
+  GITHUB_CHECK_ROUNDS: "2"
+  MICROSOFT_WORKERS: "32"
+  MICROSOFT_CHECK_ROUNDS: "2"
+  INFRA_WORKERS: "32"
+  INFRA_CHECK_ROUNDS: "2"
+  INFRA_CHECK_MIN_PASS: "1"
+  HUMAN_INTEL_WORKERS: "8"
+  MAX_PUSH: "50"
+  MAX_CANDIDATES: "20000"
+  PER_SOURCE_LIMIT: "0"
+  PREFERRED_COUNTRIES: "SG,JP,US,GB,NZ"
+  GH_PUSH_TOKEN:
+    secure: f06MSRt3ygP6OYRNaXGrvw/0GBUbbeeURV6qaMaYZHy6llhOqW9eL29GBRPTlBwE
+  TESTER_URL:
+    secure: LtihbAtatr2oTt2iTZexycEK0ST+FWpdq+6wkT2d97rgyNSdnIg84yWapTnkmDlj
+  TESTER_API_TOKEN:
+    secure: kPeihPt6k4lE9lb25PouQkavXhiJtemzgQkHA/gqkO4=
 
 install:
   - sh: |
@@ -22,14 +47,16 @@ install:
 test_script:
   - sh: |
       set -e
+      echo "=== [1/2] Airport Subscription + AI Screening ==="
       python3 airport_screen.py
-      python3 http_screen.py
       if [ -n "${GH_PUSH_TOKEN:-}" ]; then
         git config user.name "unified-proxy-bot"
         git config user.email "bot@users.noreply.github.com"
         git add output/
         if ! git diff --cached --quiet; then
-          git commit -m "chore: update screened airport & http proxy pools [skip ci]"
+          git commit -m "chore: update screened airport proxy pool [skip ci]"
           git push "https://fjwcs64187:${GH_PUSH_TOKEN}@github.com/fjwcs64187/unified-proxy-pool.git" HEAD:main
         fi
       fi
+      echo "=== [2/2] Full HTTP IP Residential/Purity/Human/Multi-Provider Harvester -> Push to Proxy Pool ==="
+      python3 harvest.py
