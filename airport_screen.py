@@ -239,10 +239,36 @@ def run_mihomo(items: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[
                 print(f"[3c/4] AI {tag}: {ok_t}/{len(top)}", flush=True)
 
         ai_only = []
-        # Enrich server IPs via ip-api.com batch (100/req) for country & residential/datacenter tag
+        # Layer 1: Local iplocate MMDB (ip-to-country.mmdb + ip-to-asn.mmdb, zero rate-limit)
+        # Layer 2: ip-api.com batch (100/req) refinement for hosting/proxy residential accuracy
         ip_meta: dict[str, str] = {}
+        ips = list({str(out.get("server") or "") for _, n, out in top if ai_hits.get(n) and re.match(r"^\d{1,3}(?:\.\d{1,3}){3}$", str(out.get("server") or ""))})
+        _dc_kw = ("amazon", "aws", "google", "microsoft", "azure", "digitalocean", "hetzner", "ovh", "vultr", "choopa", "linode", "akamai", "cloudflare", "oracle", "alibaba", "aliyun", "tencent", "datacenter", "hosting", "cloud", "vps", "server", "colo", "m247", "leaseweb", "contabo", "scaleway", "datacamp", "cdn77", "zenlayer", "psychz", "cogent")
         try:
-            ips = list({str(out.get("server") or "") for _, n, out in top if ai_hits.get(n) and re.match(r"^\d{1,3}(?:\.\d{1,3}){3}$", str(out.get("server") or ""))})
+            import maxminddb  # type: ignore
+            cc_db = maxminddb.open_database("/tmp/ip-to-country.mmdb") if os.path.isfile("/tmp/ip-to-country.mmdb") else None
+            asn_db = maxminddb.open_database("/tmp/ip-to-asn.mmdb") if os.path.isfile("/tmp/ip-to-asn.mmdb") else None
+            if cc_db or asn_db:
+                for ip in ips:
+                    cc = "UN"
+                    if cc_db:
+                        rec = cc_db.get(ip) or {}
+                        cc = (rec.get("country_code") or (rec.get("country") or {}).get("iso_code") or "UN").upper()
+                    org = ""
+                    if asn_db:
+                        arec = asn_db.get(ip) or {}
+                        org = str(arec.get("name") or arec.get("org") or arec.get("autonomous_system_organization") or "").lower()
+                    tier = "dc" if any(k in org for k in _dc_kw) else "res"
+                    ip_meta[ip] = f"{cc}-{tier}"
+                if cc_db:
+                    cc_db.close()
+                if asn_db:
+                    asn_db.close()
+                print(f"[3c/4] iplocate MMDB enriched {len(ip_meta)}/{len(ips)} IPs", flush=True)
+        except Exception as exc:
+            print(f"[3c/4] iplocate MMDB note: {exc}", flush=True)
+
+        try:
             for i in range(0, len(ips), 100):
                 batch = ips[i:i + 100]
                 req = urllib.request.Request(
@@ -254,7 +280,7 @@ def run_mihomo(items: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[
                 with urllib.request.urlopen(req, timeout=15) as r:
                     for row in json.loads(r.read().decode("utf-8", "replace")):
                         q = row.get("query")
-                        cc = row.get("countryCode") or "UN"
+                        cc = row.get("countryCode") or (ip_meta.get(q, "UN-dc").split("-")[0] if q else "UN")
                         tier = "res" if (not row.get("hosting") and not row.get("proxy")) else "dc"
                         if q:
                             ip_meta[q] = f"{cc}-{tier}"

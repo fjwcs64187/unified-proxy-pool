@@ -42,7 +42,9 @@ install:
   - sh: |
       set -e
       python3 --version
-      python3 -m pip install -q pyyaml
+      python3 -m pip install -q pyyaml maxminddb
+      curl -sSL -o /tmp/ip-to-country.mmdb "https://github.com/iplocate/ip-address-databases/raw/main/ip-to-country/ip-to-country.mmdb" || true
+      curl -sSL -o /tmp/ip-to-asn.mmdb "https://github.com/iplocate/ip-address-databases/raw/main/ip-to-asn/ip-to-asn.mmdb" || true
       curl -sSL -o /tmp/mihomo.gz "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.2/mihomo-linux-amd64-v1.19.2.gz"
       gunzip -f /tmp/mihomo.gz
       chmod +x /tmp/mihomo
